@@ -1,0 +1,7 @@
+# Keep the public checkout scoped to the player guide and cover.
+/*
+!/.gitignore
+!/README.md
+!/media/
+/media/*
+!/media/cover.png
