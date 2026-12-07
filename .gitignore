@@ -1,7 +1,23 @@
-# Keep the public checkout scoped to the player guide and cover.
+# Track source and player materials. Keep generated output and game assets local.
 /*
 !/.gitignore
 !/README.md
+!/LICENSE
 !/media/
 /media/*
 !/media/cover.png
+!/engine/
+/engine/*
+!/engine/FSD/
+/engine/FSD/*
+!/engine/FSD/FSD.uproject
+!/engine/FSD/Source/
+!/scripts/
+/scripts/*
+!/scripts/Build-Pak.ps1
+!/scripts/Prepare-Brackets.cjs
+!/scripts/Verify-Pak.ps1
+!/docs/
+/docs/*
+!/docs/BUILD.md
+!/docs/changelog/

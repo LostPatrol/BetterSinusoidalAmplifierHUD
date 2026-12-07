@@ -1,0 +1,6 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "4.27",
+  "Description": "Authoring project for the Better Sinusoidal Amplifier HUD client Pak.",
+  "Modules": [{"Name": "FSD", "Type": "Runtime", "LoadingPhase": "Default"}]
+}
