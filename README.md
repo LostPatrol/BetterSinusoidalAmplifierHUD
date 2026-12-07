@@ -7,7 +7,7 @@ A client-side crosshair mod for the Colette Wave Cooker's **Sinusoidal Amplifier
 
 ## Install
 
-1. Download the mod ZIP from [Releases](https://github.com/LostPatrol/Better-Sinusoidal-Amplifier-HUD/releases/latest).
+1. Download the mod ZIP from [Releases](https://github.com/LostPatrol/BetterSinusoidalAmplifierHUD/releases/latest).
 2. Import the ZIP into MintCat under **Add Mod → Local**. Replace any older entry for this mod, then save the profile.
 3. Equip Sinusoidal Amplifier on the Colette Wave Cooker. To uninstall, disable the mod and save the profile again.
 
