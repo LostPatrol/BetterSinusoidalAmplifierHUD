@@ -1,5 +1,8 @@
 // Author the local HUD controller and uniquely named thickened stock masks.
 #include "SaiAuthorCommandlet.h"
+#include "SaiGame.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/Pawn.h"
 #include "AssetRegistry/AssetRegistryState.h"
 #include "AssetRegistryModule.h"
 #include "Blueprint/UserWidget.h"
@@ -282,7 +285,8 @@ void MakePaintWidget(UBlueprint* Blueprint, bool Trend)
 }
 
 // Cache only instances of the exact stock child Widget Blueprint.
-void MakeSearch(UBlueprint* Blueprint)
+#include "SaiPersistent.inl"
+void MakeSearch(UBlueprint* Blueprint, bool Cave)
 {
     auto* Entry = Function(Blueprint, TEXT("FindStockWidgets"));
     auto* Graph = Entry->GetGraph();
@@ -300,6 +304,12 @@ void MakeSearch(UBlueprint* Blueprint)
     auto* ClassValid = Call(Graph, UKismetSystemLibrary::StaticClass(), TEXT("IsValidClass"));
     Wire(WidgetClass->GetCastResultPin(), ClassValid, TEXT("Class"));
     auto* Checked = If(Graph, Pin(Load, TEXT("then")), Pin(ClassValid, TEXT("ReturnValue")));
+    if(Cave)
+    {
+        auto* Prepare=Call(Graph,Blueprint->SkeletonGeneratedClass,TEXT("PreparePulse"),Checked);
+        Wire(WidgetClass->GetCastResultPin(),Prepare,TEXT("PulseClass"));
+        Checked=Pin(Prepare,TEXT("then"));
+    }
     auto* Find = Call(Graph, UWidgetBlueprintLibrary::StaticClass(), TEXT("GetAllWidgetsOfClass"), Checked);
     Wire(Self(Graph), Find, TEXT("WorldContextObject"));
     Wire(WidgetClass->GetCastResultPin(), Find, TEXT("WidgetClass"));
@@ -315,12 +325,21 @@ bool MakeController(const TCHAR* Name, bool Trend)
         UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass(), TEXT("SAI"));
     check(FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("StockWidgets"), Type(UEdGraphSchema_K2::PC_Object, UUserWidget::StaticClass(), true)));
     MakePaintWidget(Blueprint, Trend);
-    MakeSearch(Blueprint);
+    const bool Cave=FString(Name)==TEXT("InitCave");
+    if(Cave)
+    {
+        BuildPair(Blueprint);
+        BuildPulseVisibility(Blueprint);
+        FKismetEditorUtilities::CompileBlueprint(Blueprint);
+    }
+    MakeSearch(Blueprint,Cave);
     FKismetEditorUtilities::CompileBlueprint(Blueprint);
 
     auto* Update = Function(Blueprint, TEXT("UpdateReticles"));
     auto* UpdateGraph = Update->GetGraph();
-    auto* Loop = ForEach(UpdateGraph, Pin(Update, TEXT("then")), Get(UpdateGraph, TEXT("StockWidgets")));
+    auto* Tick=Pin(Update,TEXT("then"));
+    if(Cave) Tick=Pin(Call(UpdateGraph,Blueprint->SkeletonGeneratedClass,TEXT("RefreshPulse"),Tick),TEXT("then"));
+    auto* Loop = ForEach(UpdateGraph, Tick, Get(UpdateGraph, TEXT("StockWidgets")));
     auto* Paint = Call(UpdateGraph, Blueprint->SkeletonGeneratedClass, TEXT("PaintStockWidget"), Pin(Loop, TEXT("LoopBody")));
     Wire(Pin(Loop, TEXT("Array Element")), Paint, TEXT("Widget"));
 

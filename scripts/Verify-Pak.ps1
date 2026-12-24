@@ -11,7 +11,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
-$out = Join-Path $project "agent/codex/verify-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
+$out = Join-Path (Split-Path $project -Parent) "agent/codex/BetterSinusoidalAmplifierHUD/verify-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
 $parent = 'FSD/Content/WeaponsNTools/_Crosshairs/NewCrossHairs/HUD_Crosshair_MicrowaveGun'
 $child = 'FSD/Content/WeaponsNTools/MicrowaveGun/HUD_Crosshair_SinusoidalCharge'
 $entries = @(& $Repak list $Pak)

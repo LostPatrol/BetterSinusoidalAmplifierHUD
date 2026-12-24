@@ -22,3 +22,5 @@
 /docs/*
 !/docs/BUILD.md
 !/docs/changelog/
+
+!/tests/

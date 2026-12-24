@@ -1,0 +1,12 @@
+{
+  "mission": "Sandbox",
+  "install": {
+    "Host": {
+      "character": "Driller",
+      "package": "../dist/BetterSinusoidalAmplifierHUD-1.2.0.zip"
+    }
+  },
+  "script": "Ordinary.js",
+  "project": "BetterSinusoidalAmplifierHUD",
+  "mode": "Full"
+}
