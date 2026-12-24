@@ -7,6 +7,10 @@ A client-side crosshair mod for the Colette Wave Cooker's **Sinusoidal Amplifier
 
 With the overclock equipped, the waves appear when you enter a mission, even before you draw the Wave Cooker. They follow the same charge while you use your primary or tools. Drawing the Wave Cooker switches back to its own crosshair. There is no need to install a second persistent indicator.
 
+给柯莱特微波烹调者装备「正弦放大」后，进入任务即可看到准星两侧的充能波纹。使用主武器或工具时，波纹和颜色会随充能持续变化。切回烹调者时由武器准星接管，避免重复显示。只需在本机安装，充能节奏和伤害不变。
+
+[mod.io](https://mod.io/g/drg/m/sinosoidal-amplifier-better-hud) · [1.2.0 release notes / 更新日志](docs/changelog/1.2.0.md)
+
 ## Install
 
 1. Download the mod ZIP from [Releases](https://github.com/LostPatrol/BetterSinusoidalAmplifierHUD/releases/latest).
