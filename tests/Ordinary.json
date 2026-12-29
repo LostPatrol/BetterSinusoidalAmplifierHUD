@@ -3,7 +3,7 @@
   "install": {
     "Host": {
       "character": "Driller",
-      "package": "../dist/BetterSinusoidalAmplifierHUD-1.2.0.zip"
+      "package": "../dist/BetterSinusoidalAmplifierHUD-1.2.1.zip"
     }
   },
   "script": "Ordinary.js",

@@ -25,8 +25,7 @@ UEdGraphPin* WidgetAction(UEdGraph* G,UEdGraphPin* At,UEdGraphPin* Widget,const 
     return Pin(N,TEXT("then"));
 }
 
-// The original pair remains in the gun's crosshair. The holstered pair runs the
-// same native tick and shares its binding, but never occupies an input hit area.
+// Detach the two original charge widgets once, then keep them across weapon switches.
 void BuildPair(UBlueprint* BP)
 {
     auto* Native=UMicrowaveSinusoidalChargeWidget::StaticClass();
@@ -35,53 +34,89 @@ void BuildPair(UBlueprint* BP)
     check(FBlueprintEditorUtils::AddMemberVariable(BP,TEXT("PulseWeapon"),Type(UEdGraphSchema_K2::PC_Object,AMicrowaveWeapon::StaticClass())));
     check(FBlueprintEditorUtils::AddMemberVariable(BP,TEXT("HasPulse"),Type(UEdGraphSchema_K2::PC_Boolean)));
     check(FBlueprintEditorUtils::AddMemberVariable(BP,TEXT("LastPulseAlpha"),Type(UEdGraphSchema_K2::PC_Float)));
+    auto AlignmentType=Type(UEdGraphSchema_K2::PC_Struct);
+    AlignmentType.PinSubCategoryObject=TBaseStructure<FVector2D>::Get();
+    for(auto* Id:{TEXT("LeftAlignment"),TEXT("RightAlignment")})
+        check(FBlueprintEditorUtils::AddMemberVariable(BP,Id,AlignmentType));
     FKismetEditorUtilities::CompileBlueprint(BP);
     auto* Entry=Function(BP,TEXT("PreparePulse"));
     auto* G=Entry->GetGraph();
-    auto* Class=Entry->CreateUserDefinedPin(TEXT("PulseClass"),Type(UEdGraphSchema_K2::PC_Class,UUserWidget::StaticClass()),EGPD_Output);
+    // Use both original children from the same local weapon HUD. Their native
+    // rotations identify the sides independently of widget enumeration order.
     auto* Inv=LocalInventory(G);
     auto* At=If(G,Pin(Entry,TEXT("then")),Valid(G,Inv));
     auto* Gun=Secondary(G,Inv);
     At=If(G,At,Valid(G,Gun));
-    At=If(G,At,Math(G,TEXT("NotEqual_ObjectObject"),Gun,Get(G,TEXT("PulseWeapon"))));
+    auto* PairValid=Math(G,TEXT("BooleanAND"),Valid(G,Get(G,TEXT("LeftPulse"))),Valid(G,Get(G,TEXT("RightPulse"))));
+    auto* Current=Math(G,TEXT("EqualEqual_ObjectObject"),Gun,Get(G,TEXT("PulseWeapon")));
+    auto* Ready=Math(G,TEXT("BooleanAND"),PairValid,Current);
+    auto* Skip=Node<UK2Node_IfThenElse>(G);
+    Skip->AllocateDefaultPins();
+    Wire(At,Skip,TEXT("execute"));
+    Wire(Ready,Skip,TEXT("Condition"));
+    auto Alignment=[&](UEdGraphPin* W)
+    {
+        auto* Read=Call(G,UUserWidget::StaticClass(),TEXT("GetAlignmentInViewport"));
+        Wire(W,Read,TEXT("self"));
+        return Pin(Read,TEXT("ReturnValue"));
+    };
+    auto BindPair=[&](UEdGraphPin* Exec)
+    {
+        for(auto* Id:{TEXT("LeftPulse"),TEXT("RightPulse")})
+        {
+            auto* W=Get(G,Id);
+            auto* Bind=Call(G,Native,TEXT("BindToMicrowaveWeapon"),Exec);
+            Wire(W,Bind,TEXT("self"));
+            Wire(Gun,Bind,TEXT("Weapon"));
+            const TCHAR* Cache=FString(Id)==TEXT("LeftPulse")?TEXT("LeftAlignment"):TEXT("RightAlignment");
+            Exec=Set(G,Pin(Bind,TEXT("then")),Cache,Alignment(W));
+        }
+    };
+
+    // Another HUD can reattach these same widgets after initialisation. That
+    // breaks the charge binding. Rebind on a placement change, without taking
+    // the widgets back or continuously reapplying our layout.
+    auto* MovedLeft=Math(G,TEXT("NotEqualExactly_Vector2DVector2D"),Alignment(Get(G,TEXT("LeftPulse"))),Get(G,TEXT("LeftAlignment")));
+    auto* MovedRight=Math(G,TEXT("NotEqualExactly_Vector2DVector2D"),Alignment(Get(G,TEXT("RightPulse"))),Get(G,TEXT("RightAlignment")));
+    BindPair(If(G,Pin(Skip,TEXT("then")),Math(G,TEXT("BooleanOR"),MovedLeft,MovedRight)));
+
+    auto* Loop=ForEach(G,Pin(Skip,TEXT("else")),Get(G,TEXT("StockWidgets")));
+    auto* Item=Cast(G,Pin(Loop,TEXT("Array Element")),Native);
+    auto* Check=If(G,Pin(Loop,TEXT("LoopBody")),Valid(G,Item));
+    auto* Owner=Call(G,UUserWidget::StaticClass(),TEXT("GetOwningPlayer"));
+    Wire(Item,Owner,TEXT("self"));
+    auto* Player=Call(G,UGameplayStatics::StaticClass(),TEXT("GetPlayerController"));
+    Check=If(G,Check,Math(G,TEXT("EqualEqual_ObjectObject"),Pin(Owner,TEXT("ReturnValue")),Pin(Player,TEXT("ReturnValue"))));
+    auto* Angle=Call(G,UWidget::StaticClass(),TEXT("GetRenderTransformAngle"));
+    Wire(Item,Angle,TEXT("self"));
+    auto* Side=Node<UK2Node_IfThenElse>(G);
+    Side->AllocateDefaultPins();
+    Wire(Check,Side,TEXT("execute"));
+    Wire(Math(G,TEXT("EqualEqual_FloatFloat"),Pin(Angle,TEXT("ReturnValue")),nullptr,TEXT("0")),Side,TEXT("Condition"));
+    Set(G,Pin(Side,TEXT("then")),TEXT("LeftPulse"),Item);
+    Set(G,Pin(Side,TEXT("else")),TEXT("RightPulse"),Item);
+
+    At=If(G,Pin(Loop,TEXT("Completed")),PairValid);
     At=Set(G,At,TEXT("PulseWeapon"),Gun);
     auto* Off=Call(G,UKismetSystemLibrary::StaticClass(),TEXT("MakeLiteralBool"));
     At=Set(G,At,TEXT("HasPulse"),Pin(Off,TEXT("ReturnValue")));
     auto* Zero=Call(G,UKismetSystemLibrary::StaticClass(),TEXT("MakeLiteralFloat"));
     At=Set(G,At,TEXT("LastPulseAlpha"),Pin(Zero,TEXT("ReturnValue")));
-    auto* Player=Call(G,UGameplayStatics::StaticClass(),TEXT("GetPlayerController"));
     for(auto* Id:{TEXT("LeftPulse"),TEXT("RightPulse")})
     {
-        auto* Test=Node<UK2Node_IfThenElse>(G);
-        Test->AllocateDefaultPins();
-        Wire(At,Test,TEXT("execute"));
-        Wire(Valid(G,Get(G,Id)),Test,TEXT("Condition"));
-        auto* Create=Call(G,UWidgetBlueprintLibrary::StaticClass(),TEXT("Create"),Pin(Test,TEXT("else")));
-        Wire(Class,Create,TEXT("WidgetType"));
-        Wire(Pin(Player,TEXT("ReturnValue")),Create,TEXT("OwningPlayer"));
-        At=Set(G,Pin(Create,TEXT("then")),Id,Cast(G,Pin(Create,TEXT("ReturnValue")),Native));
         auto* W=Get(G,Id);
-        At=If(G,At,Valid(G,W));
-        auto* Limit=Node<UK2Node_VariableSet>(G);
-        Limit->VariableReference.SetExternalMember(TEXT("MaxOpacity"),Native);
-        Limit->AllocateDefaultPins();
-        Wire(At,Limit,TEXT("execute"));
-        Wire(W,Limit,TEXT("self"));
-        Pin(Limit,TEXT("MaxOpacity"))->DefaultValue=OpacityLimit;
-        At=WidgetAction(G,Pin(Limit,TEXT("then")),W,TEXT("SetRenderOpacity"),TEXT("InOpacity"),TEXT("0"));
+        At=WidgetAction(G,At,W,TEXT("SetRenderOpacity"),TEXT("InOpacity"),TEXT("0"));
+        At=WidgetAction(G,At,W,TEXT("RemoveFromParent"));
         At=WidgetAction(G,At,W,TEXT("SetVisibility"),TEXT("InVisibility"),TEXT("HitTestInvisible"));
         At=WidgetAction(G,At,W,TEXT("AddToViewport"),TEXT("ZOrder"),TEXT("1"));
-        At=WidgetAction(G,At,W,TEXT("SetDesiredSizeInViewport"),TEXT("Size"),TEXT("(X=74,Y=80)"));
+        // Match the native crosshair's 218.41 x 61.82 overlay, with the
+        // 1024:1100 charge images aligned to its opposite outer edges.
         const bool Left=FString(Id)==TEXT("LeftPulse");
-        At=WidgetAction(G,At,W,TEXT("SetAlignmentInViewport"),TEXT("Alignment"),Left?TEXT("(X=1.49,Y=0.5)"):TEXT("(X=-0.49,Y=0.5)"));
+        At=WidgetAction(G,At,W,TEXT("SetDesiredSizeInViewport"),TEXT("Size"),TEXT("(X=57.55,Y=61.82)"));
+        At=WidgetAction(G,At,W,TEXT("SetAlignmentInViewport"),TEXT("Alignment"),Left?TEXT("(X=1.8976,Y=0.5)"):TEXT("(X=-0.8976,Y=0.5)"));
         At=WidgetAction(G,At,W,TEXT("SetAnchorsInViewport"),TEXT("Anchors"),TEXT("(Minimum=(X=0.5,Y=0.5),Maximum=(X=0.5,Y=0.5))"));
-        if(!Left) At=WidgetAction(G,At,W,TEXT("SetRenderTransformAngle"),TEXT("Angle"),TEXT("180"));
-        auto* Bind=Call(G,Native,TEXT("BindToMicrowaveWeapon"),At);
-        Wire(Pin(Test,TEXT("then")),Bind,TEXT("execute"));
-        Wire(W,Bind,TEXT("self"));
-        Wire(Gun,Bind,TEXT("Weapon"));
-        At=Pin(Bind,TEXT("then"));
     }
+    BindPair(At);
 }
 
 void BuildPulseVisibility(UBlueprint* BP)
@@ -108,11 +143,7 @@ void BuildPulseVisibility(UBlueprint* BP)
     Wire(Math(G,TEXT("BooleanAND"),Valid(G,Gun),Valid(G,Inv)),Ready,TEXT("Condition"));
     auto* Hide=WidgetAction(G,Pin(Ready,TEXT("else")),Left,TEXT("SetRenderOpacity"),TEXT("InOpacity"),TEXT("0"));
     WidgetAction(G,Hide,Right,TEXT("SetRenderOpacity"),TEXT("InOpacity"),TEXT("0"));
-    auto* Held=Call(G,UInventoryComponent::StaticClass(),TEXT("GetEquippedItem"));
-    Wire(Inv,Held,TEXT("self"));
-    auto* Show=Math(G,TEXT("BooleanAND"),Get(G,TEXT("HasPulse")),
-        Math(G,TEXT("BooleanAND"),Math(G,TEXT("EqualEqual_ObjectObject"),Gun,Secondary(G,Inv)),
-            Math(G,TEXT("NotEqual_ObjectObject"),Gun,Pin(Held,TEXT("ReturnValue")))));
+    auto* Show=Math(G,TEXT("BooleanAND"),Get(G,TEXT("HasPulse")),Math(G,TEXT("EqualEqual_ObjectObject"),Gun,Secondary(G,Inv)));
     auto* Opacity=Call(G,UKismetMathLibrary::StaticClass(),TEXT("SelectFloat"));
     Wire(Show,Opacity,TEXT("bPickA"));
     Pin(Opacity,TEXT("A"))->DefaultValue=TEXT("1");

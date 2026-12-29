@@ -304,17 +304,12 @@ void MakeSearch(UBlueprint* Blueprint, bool Cave)
     auto* ClassValid = Call(Graph, UKismetSystemLibrary::StaticClass(), TEXT("IsValidClass"));
     Wire(WidgetClass->GetCastResultPin(), ClassValid, TEXT("Class"));
     auto* Checked = If(Graph, Pin(Load, TEXT("then")), Pin(ClassValid, TEXT("ReturnValue")));
-    if(Cave)
-    {
-        auto* Prepare=Call(Graph,Blueprint->SkeletonGeneratedClass,TEXT("PreparePulse"),Checked);
-        Wire(WidgetClass->GetCastResultPin(),Prepare,TEXT("PulseClass"));
-        Checked=Pin(Prepare,TEXT("then"));
-    }
     auto* Find = Call(Graph, UWidgetBlueprintLibrary::StaticClass(), TEXT("GetAllWidgetsOfClass"), Checked);
     Wire(Self(Graph), Find, TEXT("WorldContextObject"));
     Wire(WidgetClass->GetCastResultPin(), Find, TEXT("WidgetClass"));
     Pin(Find, TEXT("TopLevelOnly"))->DefaultValue = TEXT("false");
-    Set(Graph, Pin(Find, TEXT("then")), TEXT("StockWidgets"), Pin(Find, TEXT("FoundWidgets")));
+    auto* Cached = Set(Graph, Pin(Find, TEXT("then")), TEXT("StockWidgets"), Pin(Find, TEXT("FoundWidgets")));
+    if (Cave) Call(Graph, Blueprint->SkeletonGeneratedClass, TEXT("PreparePulse"), Cached);
 }
 
 // Run both timers through the normal local Blueprint lifecycle.
